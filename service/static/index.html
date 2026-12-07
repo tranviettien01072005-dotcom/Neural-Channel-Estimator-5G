@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>5G Channel Lab</title>
+  <style>
+    :root {
+      color: #12273b;
+      background: #eef4f6;
+      font-family: system-ui, sans-serif;
+      line-height: 1.55;
+      --muted: #465f72;
+      --line: #cddbe1;
+      --accent: #006b64;
+      --navy: #102c45;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    a { color: inherit; }
+    :focus-visible { outline: 3px solid #a74b05; outline-offset: 4px; }
+    .wrap { width: min(100% - 2.5rem, 68rem); margin-inline: auto; }
+    .masthead { background: var(--navy); color: #fff; }
+    .nav { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1.2rem; }
+    .nav strong { font-size: 1.1rem; letter-spacing: -.02em; }
+    .nav a { color: #d7e7f0; font-size: .9rem; text-underline-offset: 4px; }
+    .hero { padding-block: clamp(2.4rem, 6vw, 5rem); border-top: 1px solid #35536c; }
+    .hero h1 { font-size: clamp(2.3rem, 7vw, 4.8rem); line-height: 1.05; letter-spacing: -.045em; margin: 0; max-width: 13ch; }
+    .hero p { max-width: 58ch; color: #d7e7f0; margin: 1.2rem 0 0; }
+    .lab { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.4fr); gap: 2rem; margin-block: 2rem 3rem; align-items: start; }
+    h2 { font-size: 1.3rem; margin: 0 0 .65rem; }
+    .controls { display: grid; gap: .65rem; }
+    button {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: .25rem .75rem; min-height: 3.2rem; padding: .65rem .85rem; border: 1px solid var(--line);
+      background: #fff; color: inherit; border-radius: 6px; font: inherit; text-align: left; cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button strong, .number { font-variant-numeric: tabular-nums; }
+    .panel { min-width: 0; background: #fff; border: 1px solid var(--line); border-block-start: 4px solid var(--accent); padding: clamp(1rem, 4vw, 2rem); }
+    .status, .note { color: var(--muted); font-size: .9rem; }
+    .status { min-height: 1.4rem; margin: 0 0 1.15rem; }
+    .status[data-error] { color: #a12625; }
+    .chart { display: grid; gap: .8rem; margin-block: 1rem 1.5rem; }
+    .chart-row { display: grid; grid-template-columns: 7.3rem minmax(0, 1fr); align-items: center; gap: .7rem; font-size: .9rem; }
+    .track { height: .7rem; background: #e4edf1; border-radius: 1rem; overflow: hidden; }
+    .bar { display: block; height: 100%; background: #59758a; border-radius: inherit; }
+    .chart-row.best .bar { background: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { text-align: left; padding: .7rem .35rem; border-top: 1px solid var(--line); }
+    th[scope="col"]:not(:first-child), td { text-align: right; }
+    th[scope="row"] { font-weight: 500; overflow-wrap: anywhere; }
+    tr.best th, tr.best td:nth-child(2) { color: var(--accent); font-weight: 700; }
+    .note { margin: 1rem 0 0; }
+    @media (max-width: 44rem) {
+      .lab { grid-template-columns: 1fr; gap: 1.25rem; }
+      .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 24rem) {
+      .wrap { width: calc(100% - 1.5rem); }
+      .controls { grid-template-columns: 1fr; }
+      .chart-row { grid-template-columns: 6.5rem minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap">
+      <div class="nav"><strong>5G Channel Lab</strong><a href="/docs">Tài liệu API</a></div>
+      <div class="hero">
+        <h1>Ước lượng kênh 5G NR</h1>
+        <p>So sánh LS, CNN và Transformer trên dữ liệu uplink PUSCH mô phỏng bằng NVIDIA Sionna.</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap lab">
+    <section aria-labelledby="scenario-title">
+      <h2 id="scenario-title">Mức tín hiệu</h2>
+      <div class="controls">
+        <button type="button" data-bucket="low" aria-pressed="false"><span>Thấp</span><strong>−2 dB</strong></button>
+        <button type="button" data-bucket="mid" aria-pressed="false"><span>Trung bình</span><strong>8 dB</strong></button>
+        <button type="button" data-bucket="high" aria-pressed="false"><span>Cao</span><strong>14 dB</strong></button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="results-title">
+      <h2 id="results-title">Sai số ước lượng kênh</h2>
+      <p id="status" class="status" role="status"></p>
+      <div id="results" hidden>
+        <div id="chart" class="chart" aria-hidden="true"></div>
+        <table aria-label="MSE và thời gian đo theo phương pháp" aria-describedby="measurement-note">
+          <thead><tr><th scope="col">Phương pháp</th><th scope="col">MSE</th><th scope="col">Thời gian (ms)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p id="measurement-note" class="note">MSE càng thấp thì ước lượng càng gần kênh chuẩn của mô phỏng. Với LS, thời gian đo là phép tính MSE trên lưới có sẵn. Với CNN và Transformer, thời gian đo là lượt chạy ONNX.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const buttons = document.querySelectorAll('[data-bucket]');
+    const labels = { raw_ls: 'LS', cnn: 'CNN', transformer: 'Transformer' };
+    const status = document.getElementById('status');
+    const results = document.getElementById('results');
+    const tbody = results.querySelector('tbody');
+    const chart = document.getElementById('chart');
+    const mseFormat = new Intl.NumberFormat('vi', { maximumSignificantDigits: 4 });
+    const timeFormat = new Intl.NumberFormat('vi', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    let activeRequest;
+
+    function render(data) {
+      const rows = Object.entries(data.results).map(([key, value]) => ({
+        name: Object.hasOwn(labels, key) ? labels[key] : key,
+        mse: value.mse_vs_perfect,
+        time: value.latency_ms
+      }));
+      if (!rows.length || rows.some(row => !Number.isFinite(row.mse) || !Number.isFinite(row.time))) {
+        throw new Error('Invalid demo results');
+      }
+      const best = Math.min(...rows.map(row => row.mse));
+      const largest = Math.max(...rows.map(row => row.mse));
+      chart.replaceChildren();
+      tbody.replaceChildren();
+
+      for (const row of rows) {
+        const tr = tbody.insertRow();
+        const label = document.createElement('th');
+        label.scope = 'row';
+        label.textContent = row.name;
+        tr.append(label);
+        tr.insertCell().textContent = mseFormat.format(row.mse);
+        tr.insertCell().textContent = timeFormat.format(row.time);
+        tr.classList.toggle('best', row.mse === best);
+        tr.cells[1].className = 'number';
+        tr.cells[2].className = 'number';
+
+        const comparison = document.createElement('div');
+        comparison.className = 'chart-row';
+        comparison.classList.toggle('best', row.mse === best);
+        const name = document.createElement('span');
+        name.textContent = row.name;
+        const track = document.createElement('span');
+        track.className = 'track';
+        const bar = document.createElement('span');
+        bar.className = 'bar';
+        bar.style.width = largest ? `${row.mse / largest * 100}%` : '0%';
+        track.append(bar);
+        comparison.append(name, track);
+        chart.append(comparison);
+      }
+
+      const winners = rows.filter(row => row.mse === best).map(row => row.name);
+      status.textContent = `${data.snr_db} dB · MSE thấp nhất: ${winners.join(', ')}`;
+      results.hidden = false;
+    }
+
+    async function run(bucket) {
+      activeRequest?.abort();
+      const request = new AbortController();
+      activeRequest = request;
+      for (const button of buttons) {
+        button.setAttribute('aria-pressed', String(button.dataset.bucket === bucket));
+      }
+      results.hidden = true;
+      status.removeAttribute('data-error');
+      status.textContent = 'Đang chạy phép đo…';
+
+      try {
+        const response = await fetch(`/v1/demo/${bucket}`, { signal: request.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (request === activeRequest) render(data);
+      } catch (error) {
+        if (request !== activeRequest || error.name === 'AbortError') return;
+        status.setAttribute('data-error', '');
+        status.textContent = 'Không tải được kết quả. Chọn lại mức tín hiệu để thử lại.';
+      }
+    }
+
+    for (const button of buttons) {
+      button.addEventListener('click', () => run(button.dataset.bucket));
+    }
+    run('mid');
+  </script>
+</body>
+</html>
